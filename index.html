@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тогызкумалак — играть против ИИ</title>
+<style>
+:root{
+  --sky:#0d2b36; --sky2:#14404f; --wood:#4b2e1b; --wood2:#6a4128; --pit:#2b1a10;
+  --bone:#efe4cc; --you:#6fd0e3; --ai:#e8b04a; --text:#e9efe9; --muted:#9db4b8;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:radial-gradient(1200px 600px at 50% -10%,var(--sky2),var(--sky));
+  color:var(--text); min-height:100vh;
+  font:16px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+}
+.wrap{max-width:860px;margin:0 auto;padding:20px 14px 48px}
+h1{font:700 34px/1.1 "Palatino Linotype",Palatino,Georgia,serif;margin:6px 0 4px;letter-spacing:.3px}
+.sub{color:var(--muted);margin:0 0 18px}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
+.controls label{color:var(--muted);font-size:14px;display:flex;gap:6px;align-items:center}
+select,button.btn{
+  background:#0a2029;color:var(--text);border:1px solid #2c5663;border-radius:8px;
+  padding:8px 12px;font:inherit;cursor:pointer
+}
+button.btn:hover,select:hover{border-color:var(--you)}
+button.btn.primary{background:var(--you);color:#06232b;border-color:var(--you);font-weight:600}
+button.btn:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--you);outline-offset:2px}
+.player{display:flex;justify-content:space-between;align-items:baseline;padding:6px 4px}
+.player .name{font:600 18px "Palatino Linotype",Palatino,Georgia,serif}
+.player.ai .name{color:var(--ai)} .player.you .name{color:var(--you)}
+.player .kz{font-size:15px;color:var(--muted)}
+.player .kz b{font:700 26px "Palatino Linotype",Palatino,Georgia,serif;color:var(--text);margin-left:4px}
+.board{
+  background:linear-gradient(180deg,var(--wood2),var(--wood));
+  border-radius:18px;padding:16px 12px;border:1px solid #2a180c;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.08),0 14px 40px rgba(0,0,0,.45);
+}
+.row{display:grid;grid-template-columns:repeat(9,1fr);gap:8px}
+.row+.row{margin-top:18px}
+.cell{display:flex;flex-direction:column;align-items:center;gap:4px}
+.hole{
+  width:100%;aspect-ratio:1/1.12;max-width:78px;border-radius:50% 50% 46% 46%;
+  background:radial-gradient(circle at 50% 35%,#3a2416,var(--pit));
+  border:2px solid #20120a;color:var(--bone);
+  font:700 clamp(15px,3.6vw,24px) "Palatino Linotype",Palatino,Georgia,serif;
+  display:flex;align-items:center;justify-content:center;position:relative;cursor:default;
+  box-shadow:inset 0 4px 10px rgba(0,0,0,.6);
+}
+.hole.play{cursor:pointer;border-color:var(--you)}
+.hole.play:hover{background:radial-gradient(circle at 50% 35%,#4a2f1d,#33200f);transform:translateY(-2px)}
+.hole.empty{color:#7a604b}
+.hole.from{outline:2px dashed var(--bone);outline-offset:2px}
+.hole.to{box-shadow:inset 0 4px 10px rgba(0,0,0,.6),0 0 0 3px var(--bone)}
+.hole.tuz{background:radial-gradient(circle at 50% 35%,#5a4311,#2e2208);font-size:clamp(18px,4.4vw,30px)}
+.hole.tuz.o0{color:var(--you);border-color:var(--you)} 
+.hole.tuz.o1{color:var(--ai);border-color:var(--ai)}
+.num{font-size:12px;color:#c9a98b}
+.status{margin:16px 0 4px;font-size:18px;min-height:28px}
+.status.win{color:var(--you);font-weight:700}
+.status.lose{color:var(--ai);font-weight:700}
+.info{color:var(--muted);font-size:13px;min-height:20px}
+details{margin-top:22px;background:#0a2029;border:1px solid #234a56;border-radius:10px;padding:10px 14px}
+summary{cursor:pointer;font-weight:600}
+details ul{margin:10px 0 4px;padding-left:20px;color:#cfdcd9;max-width:70ch}
+details li{margin:5px 0}
+@media (max-width:520px){.row{gap:4px}.board{padding:12px 6px}}
+
+.stones{display:flex;flex-wrap:wrap;gap:3px;justify-content:center;align-content:center;width:100%;height:100%;padding:9px 8px;pointer-events:none}
+.stones i{width:clamp(5px,1.5vw,9px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fffbe8,#cdb98a);box-shadow:0 1px 1px rgba(0,0,0,.7)}
+.cnt{position:absolute;top:-8px;right:-6px;min-width:21px;padding:0 4px;text-align:center;background:#1b0f08;border:1px solid #7a5232;border-radius:10px;font:600 12px/18px system-ui,sans-serif;color:var(--bone);pointer-events:none}
+.hole.hint{box-shadow:inset 0 4px 10px rgba(0,0,0,.6),0 0 0 3px #7dd87d}
+.hole.play:active{transform:scale(.96)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Тогызкумалак</h1>
+  <p class="sub">Играйте против ИИ прямо в браузере. Нажмите на свою лунку, чтобы сделать ход.</p>
+  <div class="controls">
+    <label>Сложность <select id="level"></select></label>
+    <label>Вы играете <select id="side"><option value="0">первым</option><option value="1">вторым</option></select></label>
+    <button class="btn primary" id="newGame">Новая игра</button>
+    <button class="btn" id="undo">Отменить ход</button>
+    <button class="btn" id="hint">Подсказка</button>
+  </div>
+
+  <div class="player ai"><span class="name">ИИ</span><span class="kz" id="tzTop"></span><span class="kz">казан<b id="kzTop">0</b></span></div>
+  <div class="board">
+    <div class="row" id="rowTop"></div>
+    <div class="row" id="rowBot"></div>
+  </div>
+  <div class="player you"><span class="name">Вы</span><span class="kz" id="tzBot"></span><span class="kz">казан<b id="kzBot">0</b></span></div>
+
+  <div class="status" id="status"></div>
+  <div class="info" id="info"></div>
+
+  <details>
+    <summary>Правила</summary>
+    <ul>
+      <li>У каждого 9 лунок, в каждой по 9 камней (кумалаков). Всего 162. Побеждает тот, кто набрал 82 и больше в свой казан.</li>
+      <li>Ход: берёте все камни из своей лунки и раздаёте по одному против часовой стрелки: сначала в ту же лунку, потом дальше вправо по своему ряду и на сторону соперника. Если в лунке один камень, он переходит в следующую лунку.</li>
+      <li>Если последний камень попал на сторону соперника и там стало чётное число камней, вы забираете их все в казан.</li>
+      <li>Если там стало ровно 3, эта лунка становится вашим туздыком (★): 3 камня уходят в казан, а каждый камень, попавший туда позже, достаётся вам. Туздык можно сделать только один, не в 9-й лунке и не в лунке с тем же номером, что у туздыка соперника.</li>
+      <li>Если у соперника не осталось камней для хода, вы забираете все камни на своей стороне, и партия заканчивается.</li>
+    </ul>
+  </details>
+</div>
+<script id="engine" type="text/plain">
+// ================= ДВИЖОК ТОГЫЗКУМАЛАКА =================
+// Доска: 18 лунок в кольце. Индексы 0..8 — лунки игрока 0 (номера 1..9),
+// индексы 9..17 — лунки игрока 1 (номера 1..9). Раздача идёт по возрастанию индекса.
+function newState(){
+  return {h:new Array(18).fill(9), kz:[0,0], tz:[-1,-1], turn:0, over:false, winner:null};
+}
+function clone(s){
+  return {h:s.h.slice(), kz:s.kz.slice(), tz:s.tz.slice(), turn:s.turn, over:s.over, winner:s.winner};
+}
+function legalMoves(s){
+  const p=s.turn, a=[];
+  for(let i=p*9;i<p*9+9;i++) if(s.h[i]>0) a.push(i);
+  return a;
+}
+// Делает ход из лунки i за игрока s.turn. Меняет s на месте.
+function applyMove(s,i){
+  const p=s.turn, n=s.h[i];
+  s.h[i]=0;
+  let start, count;
+  if(n===1){ start=(i+1)%18; count=1; } else { start=i; count=n; }
+  let pos=start;
+  for(let k=0;k<count;k++){
+    pos=(start+k)%18;
+    if(s.tz[0]===pos) s.kz[0]++;        // туздык игрока 0 -> в его казан
+    else if(s.tz[1]===pos) s.kz[1]++;   // туздык игрока 1 -> в его казан
+    else s.h[pos]++;
+  }
+  const info={from:i,last:pos,captured:0,tuz:false,player:p};
+  // последний камень лёг на чужую сторону?
+  if(Math.floor(pos/9)!==p && s.tz[p]!==pos){
+    const c=s.h[pos];
+    if(c%2===0){                         // чётное — забираем всё
+      s.kz[p]+=c; s.h[pos]=0; info.captured=c;
+    } else if(c===3 && s.tz[p]===-1 && pos%9!==8 &&
+              (s.tz[1-p]===-1 || s.tz[1-p]%9!==pos%9)){
+      s.tz[p]=pos; s.kz[p]+=3; s.h[pos]=0; info.captured=3; info.tuz=true;  // туздык!
+    }
+  }
+  s.turn=1-p;
+  checkEnd(s,p);
+  return info;
+}
+function checkEnd(s,mover){
+  if(s.kz[0]>=82 || s.kz[1]>=82){
+    s.over=true; s.winner=s.kz[0]>=82?0:1; return;
+  }
+  const q=s.turn; let sum=0;
+  for(let i=q*9;i<q*9+9;i++) sum+=s.h[i];
+  if(sum===0){   // у соперника нет ходов — оставшееся забирает походивший
+    for(let i=mover*9;i<mover*9+9;i++){ s.kz[mover]+=s.h[i]; s.h[i]=0; }
+    s.over=true;
+    s.winner = s.kz[0]>s.kz[1]?0 : s.kz[1]>s.kz[0]?1 : -1;
+  }
+}
+// ---------- Оценка позиции (с точки зрения игрока 0) ----------
+function eval0(s){
+  let e=10*(s.kz[0]-s.kz[1]);
+  let a=0,b=0;
+  for(let i=0;i<9;i++) a+=s.h[i];
+  for(let i=9;i<18;i++) b+=s.h[i];
+  e+=2*(a-b);                         // камни на своей стороне — потенциальные очки
+  if(s.tz[0]>=0) e+=60+(s.tz[0]%9);   // свой туздык ценен
+  if(s.tz[1]>=0) e-=60+(s.tz[1]%9);
+  return e;
+}
+function evalFor(s){ return s.turn===0?eval0(s):-eval0(s); }
+// ---------- Поиск: negamax + alpha-beta + итеративное углубление ----------
+let nodes=0, deadline=0, aborted=false;
+function ordered(s,first){
+  const p=s.turn;
+  const arr=legalMoves(s).map(m=>{
+    const c=clone(s); applyMove(c,m);
+    const sc=(c.kz[p]-s.kz[p])*10+(c.tz[p]!==s.tz[p]?50:0)+(m===first?1000:0);
+    return {m,c,sc};
+  });
+  arr.sort((x,y)=>y.sc-x.sc);
+  return arr;
+}
+function negamax(s,d,alpha,beta){
+  if(s.over){
+    if(s.winner===-1) return 0;
+    return s.winner===s.turn ? 100000+d : -100000-d;
+  }
+  if(d===0) return evalFor(s);
+  if((++nodes&1023)===0 && Date.now()>deadline) aborted=true;
+  if(aborted) return 0;
+  const list=ordered(s,-1);
+  if(list.length===0) return evalFor(s);
+  let best=-Infinity;
+  for(const {c} of list){
+    const v=-negamax(c,d-1,-beta,-alpha);
+    if(aborted) return 0;
+    if(v>best) best=v;
+    if(best>alpha) alpha=best;
+    if(alpha>=beta) break;
+  }
+  return best;
+}
+function search(s,ms,maxDepth){
+  deadline=Date.now()+ms; aborted=false; nodes=0;
+  const legal=legalMoves(s);
+  let best=legal[0], bestVal=0, reached=0;
+  for(let d=1; d<=maxDepth; d++){
+    const list=ordered(s,best);
+    let alpha=-Infinity, curBest=null, curVal=-Infinity;
+    for(const {m,c} of list){
+      const v=-negamax(c,d-1,-Infinity,-alpha);
+      if(aborted) break;
+      if(v>curVal){ curVal=v; curBest=m; }
+      if(v>alpha) alpha=v;
+    }
+    if(aborted || curBest===null) break;
+    best=curBest; bestVal=curVal; reached=d;
+    if(Math.abs(bestVal)>90000) break;   // найден форсированный выигрыш/проигрыш
+  }
+  return {move:best,value:bestVal,depth:reached,nodes};
+}
+</script>
+<script>
+// ================= ИНТЕРФЕЙС =================
+const LEVELS=[
+  {n:'Новичок', depth:1,  ms:200,  rand:0.35},
+  {n:'Лёгкий',  depth:3,  ms:300,  rand:0.10},
+  {n:'Средний', depth:6,  ms:800,  rand:0},
+  {n:'Сильный', depth:40, ms:2500, rand:0},
+  {n:'Максимум',depth:40, ms:8000, rand:0}
+];
+const engineSrc=document.getElementById('engine').textContent;
+(0,eval)(engineSrc);
+let S,user=0,history=[],thinking=false,busy=false,last=null,D=null,worker=null,gid=0,hint=-1,note='',stats='';
+const $=id=>document.getElementById(id);
+LEVELS.forEach((l,i)=>{const o=document.createElement('option');o.value=i;o.textContent=l.n;$('level').appendChild(o);});
+$('level').value=2;
+
+// Считает в фоновом потоке (страница не зависает). Если поток недоступен — считает на месте.
+function think(s,ms,d,cb){
+  const sync=()=>setTimeout(()=>cb(search(s,ms,d)),30);
+  try{
+    const w=new Worker(URL.createObjectURL(new Blob([engineSrc+';onmessage=e=>postMessage(search(e.data.s,e.data.ms,e.data.d))'])));
+    worker=w;
+    w.onmessage=e=>{w.terminate();worker=null;cb(e.data);};
+    w.onerror=()=>{w.terminate();worker=null;sync();};
+    w.postMessage({s,ms,d});
+  }catch(e){sync();}
+}
+function newGame(){
+  gid++; if(worker){worker.terminate();worker=null;}
+  S=newState(); history=[]; last=null; D=null; thinking=false; busy=false; hint=-1; note=''; stats='';
+  user=+$('side').value; render();
+  if(S.turn!==user) aiTurn();
+}
+function mkHole(i){
+  const cell=document.createElement('div'); cell.className='cell';
+  const b=document.createElement('button'); b.className='hole'; b.type='button';
+  const n=(D||S.h)[i];
+  const isTuz=S.tz[0]===i||S.tz[1]===i;
+  if(isTuz){
+    b.classList.add('tuz','o'+(S.tz[0]===i?0:1)); b.textContent='★'; b.setAttribute('aria-label','туздык');
+  } else {
+    const st=document.createElement('div'); st.className='stones';
+    for(let k=0;k<Math.min(n,36);k++) st.appendChild(document.createElement('i'));
+    b.appendChild(st);
+    if(n>0){const c=document.createElement('span'); c.className='cnt'; c.textContent=n; b.appendChild(c);}
+    else b.classList.add('empty');
+  }
+  if(last&&last.from===i) b.classList.add('from');
+  if(last&&last.last===i) b.classList.add('to');
+  if(hint===i) b.classList.add('hint');
+  const free=S.turn===user&&!S.over&&!thinking&&!busy;
+  if(Math.floor(i/9)===user&&free&&S.h[i]>0&&!isTuz){b.classList.add('play');b.onclick=()=>humanMove(i);}
+  else b.tabIndex=-1;
+  const l=document.createElement('span'); l.className='num'; l.textContent=(i%9)+1;
+  cell.appendChild(b); cell.appendChild(l);
+  return cell;
+}
+function render(){
+  const bot=[],top=[];
+  for(let k=0;k<9;k++) bot.push(user*9+k);
+  for(let k=8;k>=0;k--) top.push((1-user)*9+k);
+  $('rowBot').innerHTML=''; $('rowTop').innerHTML='';
+  bot.forEach(i=>$('rowBot').appendChild(mkHole(i)));
+  top.forEach(i=>$('rowTop').appendChild(mkHole(i)));
+  $('kzBot').textContent=S.kz[user]; $('kzTop').textContent=S.kz[1-user];
+  const tz=p=>S.tz[p]>=0?'туздык: лунка '+((S.tz[p]%9)+1):'';
+  $('tzBot').textContent=tz(user); $('tzTop').textContent=tz(1-user);
+  const el=$('status'); el.className='status';
+  if(S.over){
+    if(S.winner===-1) el.textContent='Ничья: 81 : 81';
+    else if(S.winner===user){el.textContent='Вы победили! '+S.kz[user]+' : '+S.kz[1-user];el.classList.add('win');}
+    else{el.textContent='ИИ победил: '+S.kz[1-user]+' : '+S.kz[user];el.classList.add('lose');}
+  } else if(thinking) el.textContent='ИИ думает…';
+  else if(busy) el.textContent='Раздача…';
+  else el.textContent='Ваш ход. Выберите свою лунку.';
+  $('info').textContent=[note,stats].filter(Boolean).join(' · ');
+  $('undo').disabled=thinking||busy||history.length===0;
+  $('hint').disabled=thinking||busy||S.over||S.turn!==user;
+}
+// Анимированная раздача камней, затем настоящий ход
+function play(i,after){
+  const who=S.turn, n=S.h[i], start=n===1?(i+1)%18:i, cnt=n===1?1:n;
+  D=S.h.slice(); D[i]=0; busy=true; hint=-1; last={from:i,last:-1}; let k=0;
+  (function step(){
+    const pos=(start+k)%18;
+    if(S.tz[0]!==pos&&S.tz[1]!==pos) D[pos]++;
+    last.last=pos; k++; render();
+    if(k<cnt) setTimeout(step,cnt>20?40:100);
+    else setTimeout(()=>{
+      D=null; const r=applyMove(S,i); last=r; busy=false;
+      const name=who===user?'Вы':'ИИ';
+      note=r.tuz?name+': туздык в лунке '+((r.last%9)+1)+'!':r.captured?name+': захват '+r.captured:name+': ход с лунки '+((i%9)+1);
+      render(); if(after) after();
+    },260);
+  })();
+}
+function humanMove(i){
+  history.push(clone(S));
+  play(i,()=>{ if(!S.over) aiTurn(); });
+}
+function aiTurn(){
+  if(S.over||S.turn===user) return;
+  const g=gid, lv=LEVELS[+$('level').value], moves=legalMoves(S);
+  thinking=true; render();
+  const go=(m,txt)=>{ if(g!==gid) return; thinking=false; stats=txt; play(m); };
+  if(Math.random()<lv.rand) go(moves[Math.floor(Math.random()*moves.length)],'');
+  else think(S,lv.ms,lv.depth,r=>go(r.move,'ИИ: глубина '+r.depth+', позиций '+r.nodes.toLocaleString('ru')));
+}
+$('hint').onclick=()=>{
+  const g=gid; thinking=true; render(); $('status').textContent='Ищу лучший ход…';
+  think(S,1500,40,r=>{ if(g!==gid) return; thinking=false; hint=r.move; note='Подсказка: ход с лунки '+((r.move%9)+1); render(); });
+};
+$('newGame').onclick=newGame;
+$('side').onchange=newGame;
+$('undo').onclick=()=>{ if(thinking||busy||!history.length) return; S=history.pop(); last=null; hint=-1; note=''; stats=''; render(); };
+newGame();
+</script>
+</body>
+</html>

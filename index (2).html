@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тогызкумалак — играть против ИИ</title>
+<style>
+:root{
+  --bg:#17191c; --panel:#212429; --panel2:#2a2e34; --line:#343940; --text:#eceff1; --muted:#98a1aa;
+  --acc:#f2b632; --accText:#2a1d00; --you:#4cc9f0; --ai:#f08a4c; --good:#6fd68a;
+  --w1:#e9c88f; --w2:#d3a566; --w3:#a9743f; --frame:#6b4426; --pit:#c99a5f; --stone:#1f1a17;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:15px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;min-height:100vh}
+h1{font:700 22px/1.1 "Segoe UI",system-ui,sans-serif;margin:0;letter-spacing:.2px}
+h1 span{color:var(--acc)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:1040px;margin:0 auto;padding:16px 16px 6px}
+.top p{margin:0;color:var(--muted);font-size:13px}
+.layout{display:grid;grid-template-columns:minmax(0,640px) minmax(280px,340px);gap:18px;justify-content:center;padding:10px 16px 40px;max-width:1040px;margin:0 auto}
+@media (max-width:900px){.layout{grid-template-columns:minmax(0,640px)}}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.bar{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;transition:border-color .2s,box-shadow .2s}
+.bar.active{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.dot{width:14px;height:14px;border-radius:50%;flex:none;border:2px solid #fff3}
+.bar.ai .dot{background:var(--ai)} .bar.you .dot{background:var(--you)}
+.bar .who{font-weight:700} .bar .sub{color:var(--muted);font-size:13px}
+.bar .grow{flex:1;min-width:0}
+.tzchip{font-size:12px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:var(--acc);white-space:nowrap}
+.tzchip:empty{display:none}
+.score{font:800 28px/1 "Segoe UI",sans-serif;min-width:44px;text-align:right}
+.board{margin:10px 0;padding:14px 14px 12px;border-radius:16px;background:linear-gradient(180deg,var(--w1),var(--w2));border:5px solid var(--frame);box-shadow:0 14px 40px #0008,inset 0 2px 0 #fff6}
+.row{display:grid;grid-template-columns:repeat(9,1fr);gap:6px}
+.pit{all:unset;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:3px;padding:3px 0;border-radius:10px;cursor:default;position:relative}
+.pit .cnt{font:800 clamp(14px,2.6vw,20px)/1 "Segoe UI",sans-serif;color:#3b2512;height:22px;display:flex;align-items:center}
+.pit .lab{font:700 12px/1 "Segoe UI",sans-serif;color:#7a5530;height:14px}
+.well{--s:clamp(9px,2vw,14px);--p:calc(var(--s)*1.28);position:relative;width:100%;height:clamp(96px,21vw,150px);border-radius:8px 8px 18px 18px;background:linear-gradient(180deg,#c7954f,var(--pit) 40%,#d6a96b);box-shadow:inset 0 3px 8px #5a381a88;overflow:hidden}
+.pit.top .well{border-radius:18px 18px 8px 8px}
+/* камни: столбики по 2 в ряд, снизу вверх (у соперника — сверху вниз); после 10 камней следующие ложатся слоем сверху */
+.well i{position:absolute;width:var(--s);height:var(--s);left:calc(50% + var(--c)*var(--p) - var(--s)/2);bottom:calc(7px + var(--r)*var(--p));z-index:var(--z);border-radius:50%;background:radial-gradient(circle at 35% 30%,#5b5048,var(--stone));box-shadow:0 1px 1px #0006}
+.pit.top .well i{bottom:auto;top:calc(7px + var(--r)*var(--p))}
+.well i.up{background:radial-gradient(circle at 35% 30%,#7a6d62,#2a231f);box-shadow:0 2px 3px #000a}
+.pit.empty .cnt{opacity:.45}
+.pit.play{cursor:pointer}
+.pit.play:hover .well{filter:brightness(1.12);transform:translateY(-2px)}
+.pit.play .well{box-shadow:inset 0 3px 8px #5a381a88,0 0 0 2px #fff9}
+.pit.from .well{outline:2px dashed #fff;outline-offset:-4px}
+.pit.to .well{box-shadow:inset 0 3px 8px #5a381a88,0 0 0 3px var(--acc)}
+.pit.hint .well{box-shadow:inset 0 3px 8px #5a381a88,0 0 0 3px var(--good)}
+.pit.tuz .well{display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#8d6334,#a87a46)}
+.orn{font-size:clamp(22px,4.2vw,34px);line-height:1}
+.pit.mine .orn{color:var(--you)} .pit.theirs .orn{color:var(--ai)}
+.pit.tuz .well{box-shadow:inset 0 3px 8px #3a210c99}
+.kzs{margin:10px 0;display:grid;gap:6px}
+.kz{display:flex;align-items:center;gap:10px;background:linear-gradient(180deg,#8d6334,#a87a46);border-radius:10px;padding:6px 10px;box-shadow:inset 0 3px 8px #3a210c99;min-height:48px}
+.kz .dots{flex:1;display:flex;flex-wrap:wrap;gap:2px;align-content:center}
+.kz .dots i{width:clamp(5px,1.15vw,8px);aspect-ratio:1;border-radius:50%;background:var(--stone)}
+.kz.theirs .dots i{background:#2b1b12}
+.kz .badge{font:800 22px/1 "Segoe UI",sans-serif;background:#1d1a17;color:#fff;border-radius:999px;padding:5px 12px;border:2px solid #fff3}
+.kz.mine .badge{border-color:var(--you)} .kz.theirs .badge{border-color:var(--ai)}
+.status{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;min-height:44px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.status.win{border-color:var(--good);color:var(--good)} .status.lose{border-color:var(--ai);color:var(--ai)}
+.info{color:var(--muted);font-size:13px;margin:8px 2px 0;min-height:19px}
+.side{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 10px;cursor:pointer;font-weight:600;text-align:center}
+.btn:hover:not(:disabled){border-color:var(--acc)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.primary{background:var(--acc);color:var(--accText);border-color:var(--acc);grid-column:1/-1}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tab{flex:1;background:none;border:1px solid var(--line);border-radius:999px;padding:6px 4px;cursor:pointer;color:var(--muted);font-size:13px;font-weight:600}
+.tab[aria-selected=true]{background:var(--panel2);color:var(--text);border-color:var(--acc)}
+.pane[hidden]{display:none}
+#log{list-style:none;margin:0;padding:0;height:260px;overflow:auto;display:flex;flex-direction:column;gap:4px}
+#log li{display:flex;gap:8px;background:var(--panel2);border-radius:8px;padding:6px 10px;font-size:14px}
+#log li b{color:var(--muted);min-width:24px} #log .y{color:var(--you)} #log .a{color:var(--ai)}
+#log:empty::before{content:"Пока нет ходов";color:var(--muted)}
+.field{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0}
+.field label{color:var(--muted)}
+select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit}
+.rules ul{margin:0;padding-left:18px;color:#cfd6db;font-size:14px} .rules li{margin:6px 0}
+</style>
+</head>
+<body>
+<div class="top"><h1>Тогыз<span>кумалак</span></h1><p>Нажмите на свою подсвеченную лунку, чтобы сделать ход</p></div>
+<div class="layout">
+  <main>
+    <div class="bar ai" id="barTop"><span class="dot"></span><div class="grow"><div class="who">ИИ</div><div class="sub" id="lvlName">Максимальная сила</div></div><span class="tzchip" id="tzTop"></span><span class="score" id="kzTop">0</span></div>
+    <div class="board">
+      <div class="row" id="rowTop"></div>
+      <div class="kzs">
+        <div class="kz theirs"><div class="dots" id="dotsTop"></div><span class="badge" id="badgeTop">0</span></div>
+        <div class="kz mine"><div class="dots" id="dotsBot"></div><span class="badge" id="badgeBot">0</span></div>
+      </div>
+      <div class="row" id="rowBot"></div>
+    </div>
+    <div class="bar you" id="barBot"><span class="dot"></span><div class="grow"><div class="who">Вы</div><div class="sub">Победа — 82 камня в казане</div></div><span class="tzchip" id="tzBot"></span><span class="score" id="kzBot">0</span></div>
+    <div class="status" id="status" style="margin-top:10px"></div>
+    <div class="info" id="info"></div>
+  </main>
+  <aside class="side">
+    <div class="card"><div class="btns">
+      <button class="btn primary" id="newGame">Новая игра</button>
+      <button class="btn" id="hint">Подсказка</button>
+      <button class="btn" id="undo">Отменить ход</button>
+      <button class="btn" id="resign" style="grid-column:1/-1">Сдаться</button>
+    </div></div>
+    <div class="card">
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" data-p="pLog" aria-selected="true">Протокол</button>
+        <button class="tab" role="tab" data-p="pSet" aria-selected="false">Настройки</button>
+        <button class="tab" role="tab" data-p="pRules" aria-selected="false">Правила</button>
+      </div>
+      <div class="pane" id="pLog"><ol id="log"></ol></div>
+      <div class="pane" id="pSet" hidden>
+        <div class="field"><label for="side">Вы играете</label><select id="side"><option value="0">первым</option><option value="1">вторым</option></select></div>
+        <div class="field"><label for="ponder">Думать в ваш ход</label><select id="ponder"><option value="1">да</option><option value="0">нет</option></select></div>
+        <div class="field"><label>Партий в памяти: <b id="gcount">0</b></label><span style="display:flex;gap:6px"><button class="btn" id="gexport" style="padding:6px 10px">Скачать</button><button class="btn" id="gclear" style="padding:6px 10px">Очистить</button></span></div>
+      </div>
+      <div class="pane rules" id="pRules" hidden><ul>
+        <li>У каждого 9 лунок, в каждой по 9 камней (кумалаков). Всего 162. Побеждает тот, кто набрал 82 и больше в свой казан.</li>
+        <li>Ход: берёте все камни из своей лунки и раздаёте по одному против часовой стрелки: сначала в ту же лунку, потом дальше вправо по своему ряду и на сторону соперника. Если в лунке один камень, он переходит в следующую лунку.</li>
+        <li>Если последний камень попал на сторону соперника и там стало чётное число камней, вы забираете их все в казан.</li>
+        <li>Если там стало ровно 3, эта лунка становится вашим туздыком (✿): 3 камня уходят в казан, а каждый камень, попавший туда позже, достаётся вам. Туздык можно сделать только один, не в 9-й лунке и не в лунке с тем же номером, что у туздыка соперника.</li>
+        <li>Если у соперника не осталось камней для хода, вы забираете все камни на своей стороне, и партия заканчивается.</li>
+      </ul></div>
+    </div>
+  </aside>
+</div>
+<script id="engine" type="text/plain">
+// ================= ДВИЖОК ТОГЫЗКУМАЛАКА =================
+// Доска: 18 лунок в кольце. Индексы 0..8 — лунки игрока 0 (номера 1..9),
+// индексы 9..17 — лунки игрока 1 (номера 1..9). Раздача идёт по возрастанию индекса.
+function newState(){
+  return {h:new Array(18).fill(9), kz:[0,0], tz:[-1,-1], turn:0, over:false, winner:null};
+}
+function clone(s){
+  return {h:s.h.slice(), kz:s.kz.slice(), tz:s.tz.slice(), turn:s.turn, over:s.over, winner:s.winner};
+}
+function legalMoves(s){
+  const p=s.turn, a=[];
+  for(let i=p*9;i<p*9+9;i++) if(s.h[i]>0) a.push(i);
+  return a;
+}
+// Делает ход из лунки i за игрока s.turn. Меняет s на месте.
+function applyMove(s,i){
+  const p=s.turn, n=s.h[i];
+  s.h[i]=0;
+  let start, count;
+  if(n===1){ start=(i+1)%18; count=1; } else { start=i; count=n; }
+  let pos=start;
+  for(let k=0;k<count;k++){
+    pos=(start+k)%18;
+    if(s.tz[0]===pos) s.kz[0]++;        // туздык игрока 0 -> в его казан
+    else if(s.tz[1]===pos) s.kz[1]++;   // туздык игрока 1 -> в его казан
+    else s.h[pos]++;
+  }
+  const info={from:i,last:pos,captured:0,tuz:false,player:p};
+  // последний камень лёг на чужую сторону?
+  if(Math.floor(pos/9)!==p && s.tz[p]!==pos){
+    const c=s.h[pos];
+    if(c%2===0){                         // чётное — забираем всё
+      s.kz[p]+=c; s.h[pos]=0; info.captured=c;
+    } else if(c===3 && s.tz[p]===-1 && pos%9!==8 &&
+              (s.tz[1-p]===-1 || s.tz[1-p]%9!==pos%9)){
+      s.tz[p]=pos; s.kz[p]+=3; s.h[pos]=0; info.captured=3; info.tuz=true;  // туздык!
+    }
+  }
+  s.turn=1-p;
+  checkEnd(s,p);
+  return info;
+}
+function checkEnd(s,mover){
+  if(s.kz[0]>=82 || s.kz[1]>=82){
+    s.over=true; s.winner=s.kz[0]>=82?0:1; return;
+  }
+  const q=s.turn; let sum=0;
+  for(let i=q*9;i<q*9+9;i++) sum+=s.h[i];
+  if(sum===0){   // у соперника нет ходов — оставшееся забирает походивший
+    for(let i=mover*9;i<mover*9+9;i++){ s.kz[mover]+=s.h[i]; s.h[i]=0; }
+    s.over=true;
+    s.winner = s.kz[0]>s.kz[1]?0 : s.kz[1]>s.kz[0]?1 : -1;
+  }
+}
+
+// ================= ПОИСК (быстрое ядро) =================
+// Позиция хранится в «кадрах» по 24 байта: [0..17] лунки, [18],[19] казаны, [20],[21] туздыки (+1, 0 = нет), [22] чей ход.
+// Каждый ход копирует кадр родителя в кадр потомка (без отката). Хэш обновляется за O(1) прямо при ходе.
+// Алгоритм: итеративное углубление, PVS с окном ожидания, таблица транспозиций (2 записи в корзине, возраст),
+// упорядочивание ходов (ход из таблицы, взятия, киллеры, история), сокращения поздних ходов (LMR),
+// тихий поиск по взятиям и созданию туздыка, расширение при создании туздыка.
+// Оценка позиции — линейная по признакам, веса обучены регрессией по исходам ~2500 партий самоигры.
+var CFG={
+  ttBits:22,          // число корзин = 2^ttBits (по 16 байт): 22 -> 64 МБ
+  lmr:1, ext:1, qd:6, tt:1,
+  lmrBase:0.5, lmrDiv:1.5, lmrK:2, lmrMax:5,   // сокращение глубины для поздних тихих ходов
+  asp:110                                      // ширина окна ожидания (1/32 камня)
+};
+var Engine=(function(){
+'use strict';
+const FR=24, MAXP=128, SC=32, MATE=30000, INF=32000, WIN=MATE-400, TUZG=25;
+
+const FB=new ArrayBuffer(FR*MAXP), F=new Uint8Array(FB), F32=new Int32Array(FB);
+const HA=new Int32Array(MAXP+2), HB=new Int32Array(MAXP+2);
+const MV=new Uint8Array(MAXP*9), MS=new Int32Array(MAXP*9);
+const KL=new Uint8Array(MAXP*2+4), HI=new Int32Array(36);
+const PVT=new Uint8Array(MAXP);
+
+// --- таблицы ---
+const TGT=new Uint8Array(18*163), EXL=new Uint8Array(163), M9=new Uint8Array(20);
+for(let i=0;i<18;i++){M9[i]=i%9; for(let n=1;n<163;n++)TGT[i*163+n]=n===1?(i+1)%18:(i+n-1)%18;}
+for(let n=1;n<163;n++)EXL[n]=n>18?((n-1)/18)|0:0;
+const LMRT=new Uint8Array(64*16);
+function buildLmr(){for(let d=0;d<64;d++)for(let k=0;k<16;k++){
+  let r=0; if(d>=3&&k>=CFG.lmrK){r=Math.floor(CFG.lmrBase+Math.log(d)*Math.log(k)/CFG.lmrDiv); if(r<1)r=1; if(r>CFG.lmrMax)r=CFG.lmrMax;}
+  LMRT[d*16+k]=r;}}
+buildLmr();
+
+// --- хэш: линейный по счётчикам (обновляется за O(1) через префиксные суммы) ---
+let zs=0x2545F491|0;
+function rnd(){zs=(zs+0x6D2B79F5)|0;let t=Math.imul(zs^(zs>>>15),1|zs);t=(t+Math.imul(t^(t>>>7),61|t))^t;return (t^(t>>>14))|0;}
+const RA=new Int32Array(18),RB=new Int32Array(18),PA=new Int32Array(19),PB=new Int32Array(19);
+const KA=new Int32Array(2),KB=new Int32Array(2),TZA=new Int32Array(40),TZB=new Int32Array(40);
+let TNA=0,TNB=0;
+for(let i=0;i<18;i++){RA[i]=rnd()|1;RB[i]=rnd()|1;PA[i+1]=(PA[i]+RA[i])|0;PB[i+1]=(PB[i]+RB[i])|0;}
+for(let p=0;p<2;p++){KA[p]=rnd()|1;KB[p]=rnd()|1;for(let t=1;t<19;t++){TZA[p*19+t]=rnd();TZB[p*19+t]=rnd();}}
+TNA=rnd();TNB=rnd();
+function hashAt(o){
+  let a=0,b=0;
+  for(let h=0;h<18;h++){const c=F[o+h];a=(a+Math.imul(c,RA[h]))|0;b=(b+Math.imul(c,RB[h]))|0;}
+  for(let p=0;p<2;p++){
+    const k=F[o+18+p],t=F[o+20+p];
+    a=(a+Math.imul(k,KA[p])+TZA[p*19+t])|0; b=(b+Math.imul(k,KB[p])+TZB[p*19+t])|0;
+  }
+  if(F[o+22]){a=(a+TNA)|0;b=(b+TNB)|0;}
+  return [a,b];
+}
+
+// --- таблица транспозиций ---
+let TT=null,TTM=0,gen=0;
+function ttInit(){
+  if(TT)return;
+  let bits=CFG.ttBits;
+  for(;;){
+    try{TT=new Int32Array(4<<bits);TTM=(1<<bits)-1;break;}catch(e){if(--bits<14)throw e;}
+  }
+}
+function ttClear(){if(TT)TT.fill(0);gen=0;}
+
+// --- глобальное состояние поиска ---
+let nodes=0,deadline=0,aborted=false,CAPV=0,TUZN=0;
+let selDepth=0;
+
+// Ход i из кадра на глубине ply в кадр ply+1. Возвращает 1, если партия закончилась.
+function make(ply,i){
+  const po=ply*FR,co=po+FR,pw=po>>2,cw=pw+6;
+  F32[cw]=F32[pw];F32[cw+1]=F32[pw+1];F32[cw+2]=F32[pw+2];F32[cw+3]=F32[pw+3];F32[cw+4]=F32[pw+4];F32[cw+5]=F32[pw+5];
+  const p=F[co+22],n=F[co+i];
+  F[co+i]=0;
+  let da,db,pos;
+  if(n===1){
+    pos=i===17?0:i+1; F[co+pos]++;
+    da=RA[pos]-RA[i]; db=RB[pos]-RB[i];
+  }else if(n<=18){
+    const e=i+n;
+    if(e<=18){
+      for(let j=i;j<e;j++)F[co+j]++;
+      pos=e-1; da=PA[e]-PA[i]-Math.imul(n,RA[i]); db=PB[e]-PB[i]-Math.imul(n,RB[i]);
+    }else{
+      for(let j=i;j<18;j++)F[co+j]++;
+      const e2=e-18;
+      for(let j=0;j<e2;j++)F[co+j]++;
+      pos=e2-1; da=PA[18]-PA[i]+PA[e2]-Math.imul(n,RA[i]); db=PB[18]-PB[i]+PB[e2]-Math.imul(n,RB[i]);
+    }
+  }else{
+    const q=(n/18)|0,r=n-q*18,e=i+r;
+    for(let j=0;j<18;j++)F[co+j]+=q;
+    let sa=Math.imul(q,PA[18]),sb=Math.imul(q,PB[18]);
+    if(e<=18){
+      for(let j=i;j<e;j++)F[co+j]++;
+      sa+=PA[e]-PA[i]; sb+=PB[e]-PB[i];
+    }else{
+      for(let j=i;j<18;j++)F[co+j]++;
+      for(let j=0;j<e-18;j++)F[co+j]++;
+      sa+=PA[18]-PA[i]+PA[e-18]; sb+=PB[18]-PB[i]+PB[e-18];
+    }
+    pos=(i+n-1)%18;
+    da=sa-Math.imul(n,RA[i]); db=sb-Math.imul(n,RB[i]);
+  }
+  // камни, попавшие в туздыки, уходят в казаны их владельцев
+  const t0=F[co+20],t1=F[co+21];
+  if(t0){const x=F[co+t0-1]; if(x){F[co+t0-1]=0;F[co+18]+=x;da+=Math.imul(x,KA[0]-RA[t0-1]);db+=Math.imul(x,KB[0]-RB[t0-1]);}}
+  if(t1){const x=F[co+t1-1]; if(x){F[co+t1-1]=0;F[co+19]+=x;da+=Math.imul(x,KA[1]-RA[t1-1]);db+=Math.imul(x,KB[1]-RB[t1-1]);}}
+  let cap=0,tz=0;
+  if((p===0?pos>=9:pos<9)&&(p===0?t0:t1)!==pos+1){
+    const c=F[co+pos];
+    if((c&1)===0){
+      F[co+18+p]+=c; F[co+pos]=0; cap=c;
+      da+=Math.imul(c,KA[p]-RA[pos]); db+=Math.imul(c,KB[p]-RB[pos]);
+    }else if(c===3&&(p===0?t0:t1)===0&&M9[pos]!==8){
+      const to=p===0?t1:t0;
+      if(to===0||M9[to-1]!==M9[pos]){
+        F[co+20+p]=pos+1; F[co+18+p]+=3; F[co+pos]=0; cap=3; tz=1;
+        da+=Math.imul(3,KA[p]-RA[pos])+TZA[p*19+pos+1]; db+=Math.imul(3,KB[p]-RB[pos])+TZB[p*19+pos+1];
+      }
+    }
+  }
+  const q=1-p;
+  F[co+22]=q;
+  if(q){da+=TNA;db+=TNB;}else{da-=TNA;db-=TNB;}
+  HA[ply+1]=(HA[ply]+da)|0; HB[ply+1]=(HB[ply]+db)|0;
+  CAPV=cap; TUZN=tz;
+  if(F[co+18]>=82||F[co+19]>=82)return 1;
+  const b=co+9*q;
+  if((F[b]|F[b+1]|F[b+2]|F[b+3]|F[b+4]|F[b+5]|F[b+6]|F[b+7]|F[b+8])===0){
+    const mb=co+9*p; let sum=0;
+    for(let j=0;j<9;j++){sum+=F[mb+j];F[mb+j]=0;}
+    F[co+18+p]+=sum;
+    return 1;
+  }
+  return 0;
+}
+// значение законченной партии для того, кто сделал ход p на глубине ply (кадр ply+1)
+function term(ply,p){
+  const co=(ply+1)*FR, df=F[co+18+p]-F[co+19-p];
+  return df>0?MATE-ply-1:df<0?-MATE+ply+1:0;
+}
+// выигрыш хода (для упорядочивания и тихого поиска): 0 — взятия нет
+function gain(o,p,i,n){
+  const pos=TGT[i*163+n];
+  if(p===0){if(pos<9)return 0;}else if(pos>=9)return 0;
+  const tp=F[o+20+p];
+  if(tp===pos+1)return 0;
+  const c=F[o+pos]+1+EXL[n];
+  if((c&1)===0)return c;
+  if(c===3&&tp===0&&M9[pos]!==8){
+    const to=F[o+21-p];
+    if(to===0||M9[to-1]!==M9[pos])return TUZG;
+  }
+  return 0;
+}
+// --- статическая оценка: линейная по признакам, веса в векторе W (в 1/32 камня) ---
+// 0 казан, 1 казан² (/100), 2..10 камни в своих лунках 1..9, 11..19 то же × фаза, 20 непустых лунок,
+// 21 лунок с нечётным числом, 22 камней в нечётных лунках, 23..30 туздык в лунке j+1 × фаза, 31..38 туздык (константа),
+// 39 максимальное взятие соперника (камней), 40 угроза туздыка со стороны соперника, 41 право хода
+const NW=42, W=new Float64Array(NW);
+const W_DEFAULT=[10.787, 35.355, -19.631, 3.069, 0.135, 2.525, 0.836, 2.617, 2.334, -0.808, -0.168, 98.331, -134.267, -106.305, -73.175, -60.365, -48.119, -83.124, -36.694, -76.122, 157.788, -46.507, 2.732, -2425.477, -1821.009, -1681.618, -2632.168, -1648.777, -2234.844, -1437.976, -1442.476, 890.196, 1030.235, 613.713, 353.262, 552.511, 544.275, 525.651, 508.635, 1.928, 91.896, -19.642];
+function setWeights(w){for(let i=0;i<NW;i++)W[i]=i<w.length?w[i]:0;}
+setWeights(W_DEFAULT);
+function evRaw(o){
+  const k0=F[o+18],k1=F[o+19];
+  let a=0,b=0,ma=0,mb=0,oc=0,od=0,os=0,ot=0,eh=0,ef=0,x,y;
+  for(let j=0;j<9;j++){
+    x=F[o+j];y=F[o+9+j];a+=x;b+=y;
+    const dd=x-y;eh+=W[2+j]*dd;ef+=W[11+j]*dd;
+    if(x){ma++;if(x&1){oc++;os+=x;}}
+    if(y){mb++;if(y&1){od++;ot+=y;}}
+  }
+  const f=0.4+0.6*(a+b)/162-0.7;   // фаза, центрированная: от +0.3 (начало) до -0.3 (конец)
+  let e=W[0]*(k0-k1)+W[1]*0.01*(k0*k0-k1*k1)+eh+f*ef+W[20]*(ma-mb)+W[21]*(oc-od)+W[22]*(os-ot);
+  const t0=F[o+20],t1=F[o+21];
+  if(t0){const j=M9[t0-1];e+=W[23+j]*f+W[31+j];}
+  if(t1){const j=M9[t1-1];e-=W[23+j]*f+W[31+j];}
+  const m=F[o+22],q=1-m;
+  // угрозы того, кто сейчас не ходит (свои взятия ходящий разыграет в тихом поиске)
+  let mc=0,tt=0;
+  for(let i=q*9,en=i+9;i<en;i++){const n=F[o+i];if(n){const g=gain(o,q,i,n);if(g===TUZG)tt=1;else if(g>mc)mc=g;}}
+  return (m===0?e:-e)-W[39]*mc-W[40]*tt+W[41];
+}
+function ev(o){const e=evRaw(o)|0;return e>28000?28000:e<-28000?-28000:e;}
+function qs(alpha,beta,ply,qd){
+  if((++nodes&1023)===0&&Date.now()>deadline)aborted=true;
+  if(aborted)return 0;
+  const o=ply*FR;
+  let best=ev(o);
+  if(qd<=0||ply>=MAXP-3||best>=beta)return best;
+  if(best>alpha)alpha=best;
+  const p=F[o+22],base=ply*9; let cnt=0;
+  for(let i=p*9,e=i+9;i<e;i++){const n=F[o+i];if(n){const g=gain(o,p,i,n);if(g>0){MV[base+cnt]=i;MS[base+cnt]=g;cnt++;}}}
+  for(let k=0;k<cnt;k++){
+    let bi=k;for(let j=k+1;j<cnt;j++)if(MS[base+j]>MS[base+bi])bi=j;
+    const i=MV[base+bi];MV[base+bi]=MV[base+k];MS[base+bi]=MS[base+k];
+    const v=make(ply,i)?term(ply,p):-qs(-beta,-alpha,ply+1,qd-1);
+    if(aborted)return 0;
+    if(v>best)best=v;
+    if(v>alpha)alpha=v;
+    if(alpha>=beta)break;
+  }
+  return best;
+}
+function nm(d,alpha,beta,ply,pv){
+  if((++nodes&1023)===0&&Date.now()>deadline)aborted=true;
+  if(aborted)return 0;
+  if(d<=0)return qs(alpha,beta,ply,CFG.qd);
+  const o=ply*FR;
+  if(ply>=MAXP-8)return ev(o);
+  if(ply>selDepth)selDepth=ply;
+  // отсечение по расстоянию до конца партии
+  if(alpha<-MATE+ply)alpha=-MATE+ply;
+  if(beta>MATE-ply-1)beta=MATE-ply-1;
+  if(alpha>=beta)return alpha;
+  const p=F[o+22],ha=HA[ply],hb=HB[ply],bi=(ha&TTM)<<2,a0=alpha;
+  let ttm=-1,hit=-1;
+  if(CFG.tt){if(TT[bi]===hb)hit=bi+1;else if(TT[bi+2]===hb)hit=bi+3;}
+  if(hit>=0){
+    const dt=TT[hit],m=(dt>>>4)&15;
+    if(m)ttm=p*9+m-1;
+    if(!pv&&((dt>>>10)&63)>=d){
+      let v=(dt>>>16)-32768;
+      if(v>WIN)v-=ply;else if(v<-WIN)v+=ply;
+      const fl=(dt>>>8)&3;
+      if(fl===1||(fl===2&&v>=beta)||(fl===3&&v<=alpha))return v;
+    }
+  }
+  const base=ply*9; let cnt=0;
+  for(let i=p*9,e=i+9;i<e;i++){
+    const n=F[o+i];
+    if(n){
+      const g=gain(o,p,i,n);
+      let s=g*100000+HI[p*18+i];
+      if(i===ttm)s+=100000000;else if(i===KL[2*ply]-1||i===KL[2*ply+1]-1)s+=150000;
+      MV[base+cnt]=i;MS[base+cnt]=s;cnt++;
+    }
+  }
+  let best=-INF,bm=-1;
+  for(let k=0;k<cnt;k++){
+    let bk=k;for(let j=k+1;j<cnt;j++)if(MS[base+j]>MS[base+bk])bk=j;
+    const i=MV[base+bk];MV[base+bk]=MV[base+k];MS[base+bk]=MS[base+k];
+    const over=make(ply,i),cap=CAPV,tz=TUZN;
+    let v;
+    if(over)v=term(ply,p);
+    else{
+      const nd=d-1+(tz&&CFG.ext?1:0);
+      if(k===0)v=-nm(nd,-beta,-alpha,ply+1,pv);
+      else{
+        const r=(CFG.lmr&&!pv&&cap===0&&!tz)?LMRT[(d>63?63:d)*16+(k>15?15:k)]:0;
+        v=-nm(nd-r,-alpha-1,-alpha,ply+1,false);
+        if(r>0&&v>alpha)v=-nm(nd,-alpha-1,-alpha,ply+1,false);
+        if(pv&&v>alpha&&v<beta)v=-nm(nd,-beta,-alpha,ply+1,true);
+      }
+    }
+    if(aborted)return 0;
+    if(v>best){best=v;bm=i;}
+    if(v>alpha)alpha=v;
+    if(alpha>=beta){
+      if(cap===0){
+        if(KL[2*ply]!==i+1){KL[2*ply+1]=KL[2*ply];KL[2*ply]=i+1;}
+        const q=p*18+i;HI[q]+=d*d;if(HI[q]>50000)HI[q]=50000;
+      }
+      break;
+    }
+  }
+  if(!CFG.tt)return best;
+  // запись в таблицу
+  let sc=best;if(sc>WIN)sc+=ply;else if(sc<-WIN)sc-=ply;
+  const fl=best<=a0?3:best>=beta?2:1;
+  const data=((sc+32768)<<16)|((d>63?63:d)<<10)|(fl<<8)|(((bm>=0?bm-p*9+1:0))<<4)|gen;
+  let w;
+  if(TT[bi]===hb)w=bi;
+  else if(TT[bi+2]===hb)w=bi+2;
+  else{
+    const d1=TT[bi+1],d2=TT[bi+3],o1=(d1&15)!==gen,o2=(d2&15)!==gen;
+    if(o1!==o2)w=o1?bi:bi+2;
+    else w=((d1>>>10)&63)<=((d2>>>10)&63)?bi:bi+2;
+  }
+  if(TT[w]===hb){
+    const od=TT[w+1];
+    if(((od>>>10)&63)>d&&(od&15)===gen&&fl!==1){/* не затираем более глубокую запись текущего поиска неточной */}
+    else{TT[w+1]=data;}
+  }else{TT[w]=hb;TT[w+1]=data;}
+  return best;
+}
+
+// --- корень ---
+let RL=[],RS=[];
+function rootIter(d,alpha,beta){
+  const p=F[22]; let cb=-1,cv=-INF; RS.length=RL.length; RS.fill(-INF);
+  for(let k=0;k<RL.length;k++){
+    const i=RL[k]; let v;
+    if(make(0,i))v=term(0,p);
+    else if(k===0)v=-nm(d-1,-beta,-alpha,1,true);
+    else{
+      v=-nm(d-1,-alpha-1,-alpha,1,false);
+      if(v>alpha&&v<beta)v=-nm(d-1,-beta,-alpha,1,true);
+    }
+    if(aborted)break;
+    RS[k]=v;
+    if(v>cv){cv=v;cb=i;}
+    if(v>alpha)alpha=v;
+    if(alpha>=beta)break;
+  }
+  if(!aborted&&cb>=0){
+    const o=RL.map((m,k)=>[m,m===cb?INF:RS[k]]).sort((x,y)=>y[1]-x[1]);
+    for(let k=0;k<o.length;k++)RL[k]=o[k][0];
+  }
+  return [cb,cv];
+}
+function loadState(s){
+  for(let i=0;i<18;i++)F[i]=s.h[i];
+  F[18]=s.kz[0];F[19]=s.kz[1];F[20]=s.tz[0]+1;F[21]=s.tz[1]+1;F[22]=s.turn;F[23]=0;
+  const h=hashAt(0);HA[0]=h[0];HB[0]=h[1];
+}
+// Основная вариация из таблицы (для подсказки и для «думать за соперника»)
+function extractPV(s,first,maxLen){
+  // кадр 0 содержит корневую позицию; первый ход известен, дальше идём по таблице
+  const pv=[];let i=first;
+  for(let k=0;k<maxLen;k++){
+    const h=hashAt(0);HA[0]=h[0];HB[0]=h[1];
+    if(F[i]===0)break;
+    pv.push(i);
+    if(make(0,i))break;
+    for(let j=0;j<FR;j++)F[j]=F[FR+j];
+    const h2=hashAt(0),p=F[22],bi=(h2[0]&TTM)<<2;let hit=-1;
+    if(TT[bi]===h2[1])hit=bi+1;else if(TT[bi+2]===h2[1])hit=bi+3;
+    if(hit<0)break;
+    const m=(TT[hit]>>>4)&15;if(!m)break;
+    i=p*9+m-1;
+  }
+  return pv;
+}
+function ttStoreRoot(d,fl,sc,mv,p){
+  const bi=(HA[0]&TTM)<<2,hb=HB[0];
+  const data=((sc+32768)<<16)|((d>63?63:d)<<10)|(fl<<8)|((mv-p*9+1)<<4)|gen;
+  let w;
+  if(TT[bi]===hb)w=bi;else if(TT[bi+2]===hb)w=bi+2;
+  else{
+    const d1=TT[bi+1],d2=TT[bi+3],o1=(d1&15)!==gen,o2=(d2&15)!==gen;
+    if(o1!==o2)w=o1?bi:bi+2;else w=((d1>>>10)&63)<=((d2>>>10)&63)?bi:bi+2;
+  }
+  TT[w]=hb;TT[w+1]=data;
+}
+// s — позиция, ms — время (мс), maxDepth — предел глубины.
+// opts: startDepth/prev — продолжить с глубины (для «думания за соперника»), newGen:false — не «старить» таблицу,
+// onIter(depth,move,value,nodes,ms) — вызывается после каждой завершённой глубины, nopv — не строить вариант.
+function search(s,ms,maxDepth,opts){
+  opts=opts||{};
+  ttInit();buildLmr();if(CFG.W)setWeights(CFG.W);
+  loadState(s);
+  const t0=Date.now();
+  deadline=t0+ms; aborted=false; nodes=0; selDepth=0;
+  if(opts.newGen!==false){gen=(gen+1)&15;KL.fill(0);for(let i=0;i<36;i++)HI[i]>>=2;}
+  RL=[]; const p=s.turn;
+  for(let i=p*9;i<p*9+9;i++)if(s.h[i]>0)RL.push(i);
+  if(RL.length<2)return {move:RL[0],value:0,raw:0,depth:0,seldepth:0,nodes:0,pv:RL.slice(),ms:0,done:true,single:true};
+  // сохраняем исходный кадр (extractPV портит кадр 0)
+  const root=Array.from(F.subarray(0,FR)),rha=HA[0],rhb=HB[0];
+  { // ход из таблицы — первым
+    const bi=(rha&TTM)<<2;let hit=-1;
+    if(TT[bi]===rhb)hit=bi+1;else if(TT[bi+2]===rhb)hit=bi+3;
+    if(hit>=0){const m=(TT[hit]>>>4)&15;if(m){const i=p*9+m-1,k=RL.indexOf(i);if(k>0){RL.splice(k,1);RL.unshift(i);}}}
+  }
+  let best=RL[0],bestVal=opts.prev||0,reached=0,matedRun=0;
+  const dStart=opts.startDepth||1;
+  for(let d=dStart;d<=maxDepth;d++){
+    let alpha=-INF,beta=INF,w=CFG.asp;
+    if(d>=5||opts.prev!==undefined){alpha=bestVal-w;beta=bestVal+w;}
+    for(;;){
+      const [m,v]=rootIter(d,alpha,beta);
+      if(aborted){if(m>=0&&v>alpha&&v<beta){best=m;bestVal=v;}break;}
+      if(v<=alpha){w*=4;alpha=w>3000?-INF:v-w;}
+      else if(v>=beta){w*=4;beta=w>3000?INF:v+w;if(m>=0){best=m;bestVal=v;}}
+      else{best=m;bestVal=v;reached=d;break;}
+    }
+    if(aborted)break;
+    ttStoreRoot(d,1,bestVal,best,p);
+    if(opts.onIter)opts.onIter(d,best,bestVal,nodes,Date.now()-t0);
+    // найденный выигрыш/проигрыш подтверждаем ещё двумя итерациями, затем останавливаемся
+    if(Math.abs(bestVal)>WIN){if(++matedRun>=3)break;}else matedRun=0;
+  }
+  const dt=Date.now()-t0;
+  // восстанавливаем корень и достаём вариант
+  for(let j=0;j<FR;j++)F[j]=root[j];HA[0]=rha;HB[0]=rhb;
+  let pv=[];
+  if(!opts.nopv){pv=extractPV(s,best,Math.min(reached+2,12));}
+  return {move:best,value:bestVal/SC,raw:bestVal,depth:reached,seldepth:selDepth,nodes:nodes,pv:pv,ms:dt,done:!aborted,single:false};
+}
+return {setWeights:setWeights,W_DEFAULT:W_DEFAULT,NW:NW,evRaw:evRaw,search:search,ttInit:ttInit,ttClear:ttClear,hashAt:hashAt,F:F,HA:HA,HB:HB,make:make,loadState:loadState,ev:ev,gain:gain,
+  nm:nm,qs:qs,SC:SC,MATE:MATE,FR:FR,setDeadline:function(ms){deadline=Date.now()+ms;aborted=false;},
+  stats:function(){return {nodes:nodes};}};
+})();
+function search(s,ms,maxDepth,opts){return Engine.search(s,ms,maxDepth,opts);}
+</script>
+<script id="glue" type="text/plain">
+// ===== Фоновый поток: поиск хода и «думание за соперника» =====
+// Поток живёт всю партию, таблица транспозиций сохраняется между ходами.
+CFG.ttBits=(typeof navigator!=='undefined'&&/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent))?20:22;
+var PONDER_MAX_MS=45000, pond=null;
+function pondStep(){
+  const p=pond; if(!p) return;
+  if(Date.now()-p.t0>PONDER_MAX_MS){pond=null;return;}
+  // короткими порциями, чтобы вовремя услышать команду «ищи ход»; таблица не даёт терять сделанное
+  const r=search(p.s,150,60,{startDepth:p.d,prev:p.prev,newGen:p.first,nopv:true});
+  p.first=false;
+  if(pond!==p) return;
+  if(r.single||(r.depth===0&&r.nodes===0)){pond=null;return;}
+  if(r.depth>0){p.d=r.depth+1;p.prev=r.raw;postMessage({cmd:'ponder',pid:p.pid,depth:r.depth,nodes:r.nodes});}
+  if(Math.abs(r.raw)>29600||p.d>60){pond=null;return;}
+  setTimeout(pondStep,0);
+}
+onmessage=function(e){
+  const m=e.data;
+  if(m.cmd==='search'){
+    const afterPonder=pond!==null; pond=null; const id=m.id;
+    const r=search(m.s,m.ms,m.d,{newGen:!afterPonder,onIter:function(d,mv,v,n){postMessage({cmd:'progress',id:id,depth:d,nodes:n});}});
+    r.cmd='result'; r.id=id; postMessage(r);
+  }else if(m.cmd==='ponder'){
+    pond={s:m.s,pid:m.pid,d:1,prev:undefined,first:true,t0:Date.now()};
+    setTimeout(pondStep,0);
+  }else if(m.cmd==='stop'){
+    pond=null;
+  }
+};
+</script>
+<script>
+// ================= ИНТЕРФЕЙС =================
+// ИИ всегда играет на максимальной силе. Единственный параметр — время на ход (мс).
+const THINK_MS=15000;   // время на ход ИИ
+const HINT_MS=3000;     // время на подсказку
+const MAX_DEPTH=64;     // предел глубины (на практике упирается во время)
+const engineSrc=document.getElementById('engine').textContent;
+(0,eval)(engineSrc);
+let S,user=0,history=[],log=[],thinking=false,busy=false,last=null,D=null,gid=0,hint=-1,note='',stats='',ponderTxt='',lastPonder=null,gameMoves=[];
+const $=id=>document.getElementById(id);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;};
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-selected',x===t));
+  document.querySelectorAll('.pane').forEach(p=>p.hidden=p.id!==t.dataset.p);
+});
+// ---------- Фоновый поток: поиск хода и «думание за соперника» ----------
+// Поток живёт всё время партии: таблица транспозиций сохраняется между ходами. Пока ходит человек, поток обдумывает его вероятный ответ.
+// Если фоновый поток недоступен — ИИ считает на месте (с ограничением времени, чтобы страница не зависала надолго).
+const Brain=(function(){
+  let w=null,seq=0,waiting=null,broken=false;
+  const sync=(s,ms,d,cb)=>setTimeout(()=>cb(search(s,Math.min(ms,4000),d)),30);
+  function kill(){ if(w){try{w.terminate();}catch(e){} w=null;} waiting=null; }
+  function make(){
+    if(w) return w;
+    const src=engineSrc+'\n'+document.getElementById('glue').textContent;
+    const x=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+    x.onmessage=e=>{
+      const m=e.data;
+      if(m.cmd==='result'){ if(waiting&&waiting.id===m.id){const c=waiting.cb;waiting=null;c(m);} }
+      else if(m.cmd==='progress'){ if(waiting&&waiting.id===m.id&&waiting.onP) waiting.onP(m); }
+      else if(m.cmd==='ponder'){ Brain.onPonder(m); }
+    };
+    x.onerror=()=>{
+      try{x.terminate();}catch(e){}
+      if(w===x){w=null;broken=true;}
+      const q=waiting; waiting=null; if(q) sync(q.s,q.ms,q.d,q.cb);
+    };
+    return w=x;
+  }
+  return {
+    onPonder:()=>{},
+    kill,
+    think(s,ms,d,cb,onP){
+      if(!broken){
+        try{ const x=make(),id=++seq; waiting={id,cb,onP,s,ms,d}; x.postMessage({cmd:'search',id,s,ms,d}); return; }
+        catch(e){ broken=true; w=null; waiting=null; }
+      }
+      sync(s,ms,d,cb);
+    },
+    ponder(s,pid){ if(broken) return; try{ make().postMessage({cmd:'ponder',pid,s}); }catch(e){ broken=true; w=null; } },
+    stop(){ if(w){ try{w.postMessage({cmd:'stop'});}catch(e){} } }
+  };
+})();
+// Пока ходит человек, ИИ обдумывает его вероятный ответ (из основного варианта поиска).
+function startPonder(pv){
+  lastPonder=null; ponderTxt='';
+  if($('ponder').value!=='1'||!pv||pv.length<2) return;
+  const P=clone(S);   // позиция после хода ИИ, ходит человек
+  if(P.over||P.turn!==user||!legalMoves(P).includes(pv[1])) return;
+  applyMove(P,pv[1]);
+  if(P.over||!legalMoves(P).length) return;
+  lastPonder=P; sendPonder();
+}
+function sendPonder(){
+  if(!lastPonder||document.hidden||S.over||S.turn!==user||thinking) return;
+  Brain.ponder(lastPonder,gid);
+}
+Brain.onPonder=m=>{
+  if(m.pid!==gid||!lastPonder||S.over||S.turn!==user||thinking||busy) return;
+  ponderTxt='ИИ обдумывает ваш ответ: глубина '+m.depth;
+  $('info').textContent=[note,stats,ponderTxt].filter(Boolean).join(' · ');
+};
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) Brain.stop(); else sendPonder(); });
+// ---------- Дебютная книга и память о партиях ----------
+// Запись хода: «ab» — с лунки a, последний камень лёг в лунку b (нумерация владельца лунки, 1..9). Белые ходят первыми.
+// Ключ позиции — цифры «с какой лунки» всех сделанных ходов подряд ('' — начало партии).
+const BOOK_PLIES=10;      // книга действует в первых 10 полуходах
+const BOOK_LINES=[        // дебютные ответы за чёрных: [ход белых, ответы чёрных]
+  ['21','98'],['32','98'],['43','98'],['54','98'],['65','65 87 98'],['76','98'],['87','87'],['98','98']
+];
+const BOOK_BASE={};
+for(const [after,rep] of BOOK_LINES) BOOK_BASE[after.split(' ').map(t=>t[0]).join('')]=rep.split(' ').map(t=>t[0]);
+const GKEY='tkGames';
+let savedGames=[],learned={};
+try{ const x=JSON.parse(localStorage.getItem(GKEY)||'[]'); if(Array.isArray(x)) savedGames=x.filter(g=>g&&typeof g.moves==='string'); }catch(e){}
+function persist(){ try{ localStorage.setItem(GKEY,JSON.stringify(savedGames.slice(-300))); }catch(e){} }
+// Из выигранных вами партий запоминаются ваши дебютные ходы (первые BOOK_PLIES полуходов)
+function learnGame(g){
+  if(g.res!=='user'||g.resigned) return;
+  const mv=g.moves.split(' ');
+  for(let i=0;i<mv.length&&i<BOOK_PLIES;i++){
+    if(i%2!==g.user) continue;
+    const key=mv.slice(0,i).map(t=>t[0]).join(''), d=mv[i][0];
+    const e=learned[key]||(learned[key]={}); e[d]=(e[d]||0)+1;
+  }
+}
+function rebuildBook(){ learned={}; savedGames.forEach(learnGame); }
+function updateGamesUi(){ const e=$('gcount'); if(e) e.textContent=savedGames.length; }
+function saveGame(resigned){
+  if(!gameMoves.length) return;
+  const g={t:Date.now(),user,moves:gameMoves.join(' '),res:S.winner===user?'user':S.winner===-1?'draw':'ai',kz:S.kz.slice(),resigned:!!resigned};
+  savedGames.push(g); learnGame(g); persist(); updateGamesUi();
+}
+// Ход из книги: ваши линии (вес 3) и ходы из ваших выигранных партий (вес = сколько раз повторялись). null — книга молчит.
+function bookMove(){
+  if(gameMoves.length>=BOOK_PLIES) return null;
+  const key=gameMoves.map(t=>t[0]).join(''), p=S.turn, w={};
+  (BOOK_BASE[key]||[]).forEach(d=>{ w[d]=(w[d]||0)+3; });
+  const l=learned[key]; if(l) for(const d in l) w[d]=(w[d]||0)+l[d];
+  const legal=legalMoves(S), c=[]; let tot=0;
+  for(const d in w){ const idx=p*9+(+d)-1; if(legal.includes(idx)){ c.push([idx,w[d]]); tot+=w[d]; } }
+  if(!c.length) return null;
+  let r=Math.random()*tot;
+  for(const [idx,x] of c){ if((r-=x)<0) return idx; }
+  return c[c.length-1][0];
+}
+function newGame(){
+  gid++; Brain.kill();
+  S=newState(); gameMoves=[]; history=[]; log=[]; last=null; D=null; thinking=false; busy=false; hint=-1; note=''; stats=''; ponderTxt=''; lastPonder=null;
+  user=+$('side').value; render();
+  if(S.turn!==user) aiTurn();
+}
+function pitEl(i){
+  const top=Math.floor(i/9)!==user, n=(D||S.h)[i], owner=S.tz[0]===i?0:S.tz[1]===i?1:-1, isTuz=owner>=0;
+  const b=el('button','pit'+(top?' top':'')); b.type='button';
+  const well=el('div','well'), cnt=el('span','cnt',isTuz?'':n), lab=el('span','lab',(i%9)+1);
+  if(isTuz){b.classList.add('tuz',owner===user?'mine':'theirs'); well.appendChild(el('b','orn','✿')); b.setAttribute('aria-label','туздык');}
+  else{
+    for(let k=0;k<Math.min(n,90);k++){
+      const st=document.createElement('i'), j=k%10, l=(k/10)|0;
+      // слой 0: 5 рядов по 2 камня; каждый следующий слой ложится сверху, чуть выше и со сдвигом
+      const c=(j%2?0.5:-0.5)+(l?(l%2?0.14:-0.14):0), r=((j/2)|0)+Math.min(l,8)*0.34;
+      st.style.cssText='--c:'+c+';--r:'+r+';--z:'+l;
+      if(l)st.className='up';
+      well.appendChild(st);
+    }
+    if(!n)b.classList.add('empty');
+  }
+  if(top)b.append(cnt,well,lab); else b.append(lab,well,cnt);
+  if(last&&last.from===i)b.classList.add('from');
+  if(last&&last.last===i)b.classList.add('to');
+  if(hint===i)b.classList.add('hint');
+  const free=S.turn===user&&!S.over&&!thinking&&!busy;
+  if(!top&&free&&S.h[i]>0&&!isTuz){b.classList.add('play');b.onclick=()=>humanMove(i);b.setAttribute('aria-label','лунка '+((i%9)+1)+', камней '+n);}
+  else{b.tabIndex=-1;}
+  return b;
+}
+function dots(box,n){box.innerHTML='';for(let k=0;k<n;k++)box.appendChild(document.createElement('i'));}
+function render(){
+  const bot=$('rowBot'),top=$('rowTop'); bot.innerHTML=''; top.innerHTML='';
+  for(let k=0;k<9;k++) bot.appendChild(pitEl(user*9+k));
+  for(let k=8;k>=0;k--) top.appendChild(pitEl((1-user)*9+k));
+  const me=S.kz[user], op=S.kz[1-user];
+  $('kzBot').textContent=me; $('kzTop').textContent=op; $('badgeBot').textContent=me; $('badgeTop').textContent=op;
+  dots($('dotsBot'),me); dots($('dotsTop'),op);
+  const tz=p=>S.tz[p]>=0?'туздык ✿ '+((S.tz[p]%9)+1):'';
+  $('tzBot').textContent=tz(user); $('tzTop').textContent=tz(1-user);
+  $('barTop').classList.toggle('active',!S.over&&S.turn!==user);
+  $('barBot').classList.toggle('active',!S.over&&S.turn===user);
+  const st=$('status'); st.className='status';
+  if(S.over){
+    if(S.winner===-1) st.textContent='Ничья: 81 : 81';
+    else if(S.winner===user){st.textContent='Вы победили! '+me+' : '+op;st.classList.add('win');}
+    else{st.textContent='ИИ победил: '+op+' : '+me;st.classList.add('lose');}
+  } else if(thinking) st.textContent='ИИ думает…';
+  else if(busy) st.textContent='Раздача…';
+  else st.textContent='Ваш ход — выберите свою лунку';
+  $('info').textContent=[note,stats,ponderTxt].filter(Boolean).join(' · ');
+  const L=$('log'); L.innerHTML='';
+  log.forEach((e,k)=>{const li=el('li');li.append(el('b','',k+1),el('span',e.me?'y':'a',e.txt));L.appendChild(li);});
+  L.scrollTop=L.scrollHeight;
+  $('undo').disabled=thinking||busy||history.length===0;
+  $('hint').disabled=thinking||busy||S.over||S.turn!==user;
+  $('resign').disabled=busy||S.over;
+}
+// Анимированная раздача камней, затем настоящий ход
+function play(i,after){
+  const who=S.turn, n=S.h[i], start=n===1?(i+1)%18:i, cnt=n===1?1:n;
+  D=S.h.slice(); D[i]=0; busy=true; hint=-1; last={from:i,last:-1}; let k=0;
+  (function step(){
+    const pos=(start+k)%18;
+    if(S.tz[0]!==pos&&S.tz[1]!==pos) D[pos]++;
+    last.last=pos; k++; render();
+    if(k<cnt) setTimeout(step,cnt>20?40:100);
+    else setTimeout(()=>{
+      D=null; const r=applyMove(S,i); last=r; busy=false;
+      gameMoves.push(((i%9)+1)+''+((r.last%9)+1)); if(S.over) saveGame(false);
+      const name=who===user?'Вы':'ИИ', me=who===user;
+      const tail=r.tuz?' · туздык в лунке '+((r.last%9)+1)+'!':r.captured?' · захват '+r.captured:'';
+      note=name+': ход с лунки '+((i%9)+1)+tail;
+      log.push({me,txt:name+' · лунка '+((i%9)+1)+tail});
+      render(); if(after) after();
+    },260);
+  })();
+}
+function humanMove(i){
+  history.push({s:clone(S),l:log.length,m:gameMoves.length}); ponderTxt='';
+  play(i,()=>{ if(!S.over) aiTurn(); });
+}
+function aiTurn(){
+  if(S.over||S.turn===user) return;
+  const g=gid;
+  const bm=bookMove();
+  if(bm!==null){
+    thinking=true; ponderTxt=''; stats='ИИ: ход из книги дебютов'; render();
+    setTimeout(()=>{ if(g!==gid) return; thinking=false; play(bm); },350);
+    return;
+  }
+  thinking=true; ponderTxt=''; render();
+  const go=r=>{
+    if(g!==gid) return;
+    thinking=false;
+    stats=r.depth>0?'ИИ: глубина '+r.depth+', позиций '+r.nodes.toLocaleString('ru'):'';
+    play(r.move,()=>{ if(g===gid&&!S.over) startPonder(r.pv); });
+  };
+  Brain.think(S,THINK_MS,MAX_DEPTH,go,p=>{ if(g===gid&&thinking) $('status').textContent='ИИ думает… глубина '+p.depth; });
+}
+$('hint').onclick=()=>{
+  const g=gid; thinking=true; render(); $('status').textContent='Ищу лучший ход…';
+  Brain.think(S,HINT_MS,MAX_DEPTH,r=>{ if(g!==gid) return; thinking=false; hint=r.move; note='Подсказка: ход с лунки '+((r.move%9)+1); render(); sendPonder(); });
+};
+$('newGame').onclick=newGame;
+$('side').onchange=newGame;
+$('undo').onclick=()=>{ if(thinking||busy||!history.length) return; Brain.stop(); lastPonder=null; ponderTxt=''; const h=history.pop(); S=h.s; log.length=h.l; gameMoves.length=h.m; last=null; hint=-1; note=''; stats=''; render(); };
+$('resign').onclick=()=>{ if(busy||S.over) return; gid++; Brain.kill(); lastPonder=null; ponderTxt=''; thinking=false; S.over=true; S.winner=1-user; note='Вы сдались'; saveGame(true); render(); };
+$('gexport').onclick=()=>{
+  const data={format:'togyz-games-1',about:'moves: "ab" = с лунки a, последний камень лёг в лунку b; белые ходят первыми; user=0 — человек играл белыми; res: user/ai/draw — кто выиграл',games:savedGames};
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:'application/json'})); a.download='togyz-games.json';
+  document.body.appendChild(a); a.click(); a.remove();
+};
+$('gclear').onclick=()=>{
+  if(!savedGames.length) return;
+  if(!confirm('Удалить сохранённые партии и всё, чему ИИ научился по ним? Ваши дебютные линии останутся.')) return;
+  savedGames=[]; rebuildBook(); persist(); updateGamesUi();
+};
+rebuildBook(); updateGamesUi();
+newGame();
+</script>
+</body>
+</html>
